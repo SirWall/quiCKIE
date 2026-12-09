@@ -429,6 +429,8 @@
 // @match   https://orpheus.network/collages.php?id=*
 // @match   https://orpheus.network/top10.php*
 // @match   https://orpheus.network/torrents.php*
+// @include /^https:\/\/orpheus\.network\/better\.php\?(?:[^&]*&)*type=(checksum|tags|folders|files|trumpable|lineage)(&.*)?$/
+// @match   https://orpheus.network/better.php*method=single*
 
 //          PassThePopcorn
 // @match   https://passthepopcorn.me/torrents.php?id=*
@@ -460,6 +462,7 @@
 // @match   https://redacted.sh/top10.php*
 // @match   https://redacted.sh/torrents.php*
 // @match   https://redacted.sh/userhistory.php?action=subscribed_collages
+// @include /^https:\/\/redacted\.sh\/better\.php\?(?:[^&]*&)*method=(custom|checksums|transcode|snatch|upload|tags|files|single|folders)(&.*)?$/
 
 //          ReelFliX
 // @match   https://reelflix.cc/
