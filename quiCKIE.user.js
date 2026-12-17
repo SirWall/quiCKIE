@@ -4,7 +4,7 @@
 
 // @name        quiCKIE
 // @author      WirlyWirly + Contributors 🫶
-// @version     1.64.2
+// @version     1.66
 // @homepage    https://github.com/WirlyWirly/quiCKIE
 // @description A UserScript to quickly send torrents from a tracker to a client, with customizable per-site settings and presets 🐰
 //              Written in ✏️ NeoVim and tested on 🐺 LibreWolf via 🐵 Violentmonkey
@@ -68,6 +68,9 @@
 // @match   https://avistaz.to/tv/*
 // @match   https://avistaz.to/profile/*/history*
 
+//          AudioBookBay
+// @match   https://audiobookbay.lu/abss/*
+
 //          BakaBT
 // @match   https://bakabt.me/torrent/*
 
@@ -102,10 +105,7 @@
 // @match   https://bibliotik.me/users/*/uploads*
 
 //          Bitporn
-// @match   https://bitporn.eu/
-// @match   https://bitporn.eu/*/bookmarks*
-// @match   https://bitporn.eu/playlists/*
-// @match   https://bitporn.eu/torrents*
+// @match   https://bitporn.eu/*
 
 //          Blutopia
 // @match   https://blutopia.cc/
@@ -682,6 +682,12 @@ const settingsPanelTrackers = [
         trackerName: 'AvistaZ', // @fercats99 + @verinikat + @SirWall
         homepageURL: 'https://avistaz.to',
         primaryDomain: 'avistaz',
+    },
+
+    {
+        trackerName: 'AudioBookBay',
+        homepageURL: 'https://audiobookbay.lu',
+        primaryDomain: 'audiobookbay',
     },
 
     {
@@ -1273,6 +1279,7 @@ const emojiRegex = new RegExp('🐰|🌱|🍁|📢|💎|💸|🤝|🌎|🧲|🧑
 // ℹ️ Tip: The '.match()' method is a "contains" type search, meaning it will return 'true' if the regex matches any part of the text
 const pageURL = document.URL // Example: "https://passthepopcorn.me/torrents.php?id=123&torrentid=12345"
 const pagePath = document.location.pathname // Example: "/torrents.php"
+const mobileDevice = navigator.userAgent.match(/(android|mobile)/i) ? true : false // If quiCKIE is running on a mobile device
 
 
 // =================================== TRACKER SPECIFIC HANDLING ======================================
@@ -1527,6 +1534,17 @@ if ( primaryDomain == 'animebytes' ) {
 
     quickieTrackerHandler(trackerHandlingOptions)
 
+} else if ( primaryDomain == 'audiobookbay' ) {
+    // ----------------------------------- AudioBookBay -----------------------------------
+    // Details
+
+    let trackerHandlingOptions = {
+        downloadElementsSelector: 'a[href^="/downld0?downfs="]',
+        bunnyButtonText: '🐰 quiCKIE'
+    }
+
+    quickieTrackerHandler(trackerHandlingOptions)
+
 } else if ( primaryDomain == 'bakabt' ) {
     // ----------------------------------- BakaBT -----------------------------------
     // Details
@@ -1603,13 +1621,96 @@ if ( primaryDomain == 'animebytes' ) {
 
 } else if ( primaryDomain == 'bitporn' ) {
     // ----------------------------------- BitPorn -----------------------------------
-    // Browse | Details
+    // SinglePageApplication [SinglePageApplication) | Homepage | Browse | Details
 
     let trackerHandlingOptions = {
-        downloadElementsSelector: 'a[href^="https://bitporn.eu/torrents/download/"]'
+        downloadElementsSelector: 'a[href^="/api/torrents/"][href$="/download"]',
+        bunnyButtonFontSize: '135%',
+        enablePaginationLooping: true,
+        afterBunnyButtonCreation: function(elements) {
+            // Actions to take after the bunnyButtons have been created
+
+            // The URL path of the current page
+            let pagePath = document.location.pathname
+
+            // Copy the Tailwind CSS classes of each downloadElement to its corresponding bunnyButton, so that they have similar CSS styling
+            for ( pairedElements of elements.pairedElements ) {
+
+                let bunnyButton = pairedElements.bunnyButton
+                let downloadElement = pairedElements.downloadElement
+
+                // The Tailwind CSS classes of the downloadElement
+                let cssClasses = downloadElement.classList.toString()
+
+                bunnyButton.style.display = '' // Remove the default 'display: inline-block' so that the bunnyButton is vertically aligned
+                bunnyButton.setAttribute('class', `quickie_bunnyButton ${cssClasses}`)
+            
+                if ( mobileDevice == true && downloadElement.classList.contains('opacity-0') ) {
+                    // This is a mobile device and the downloadElement element is hover-hidden by 'opacity: 0'
+
+                    // Override the opacity so that the buttons are always visible (making it easier for touch-screens)
+                    downloadElement.style.opacity = 1
+                    bunnyButton.style.opacity = 1
+
+                    // Also override the bookmark button, because otherwise there's a noticable gap
+                    let bookmarkButton = downloadElement.parentElement.querySelector('button[aria-label="Bookmark"]')
+                    bookmarkButton ? bookmarkButton.style.opacity = 1 : null 
+
+                }
+
+                // Check what the torrentStatus is for the torrent of this downloadElement
+                try {
+
+                    // The container holding all the info for this torrent
+                    let torrentContainer = downloadElement.closest('div[id^="t-"], article[id^="t-"]')
+
+                    if ( torrentContainer.querySelector('span.text-seed') ) {
+                        // Seeding
+                        bunnyButtonTorrentStatus(bunnyButton, 'seeding')
+
+                    } else if ( torrentContainer.querySelector('span[aria-label^="Downloaded" i]') ) {
+                        // Snatched
+                        bunnyButtonTorrentStatus(bunnyButton, 'snatched')
+
+                    } else if ( torrentContainer.querySelector('span.bg-fl').textContent.match(/100/i) ) {
+                        // Freeleech
+                        bunnyButtonTorrentStatus(bunnyButton, 'freeleech')
+                    }
+
+                } catch(error) {}
+
+            } 
+
+            if ( pagePath.match(/\/torrents\/\d+/) ) {
+                // This is the torrents details page
+
+                if ( elements.pairedElements[0].downloadElement.classList.contains('bg-accent') ) {
+                    // The first downloadElement is a bar-type button, so apply styling to its respective bunnyButton
+
+                    let bunnyButton = elements.pairedElements[0].bunnyButton
+                    bunnyButton.innerText = '🐰 quiCKIE'
+                    bunnyButton.style.fontWeight = 500
+
+                    try {
+
+                        let metaBlock = bunnyButton.closest('section[aria-label="Scene"]')
+
+                        if ( metaBlock.querySelector('span.bg-fl').textContent.match(/100/) ) {
+                            // Freeleech
+                            bunnyButtonTorrentStatus(bunnyButton, 'freeleech')
+                        }
+
+                    } catch(error) { }
+                    
+                }
+
+            } 
+
+        }
+
     }
 
-    unit3dTrackerHandler(trackerHandlingOptions)
+    quickieTrackerHandler(trackerHandlingOptions)
 
 } else if ( primaryDomain == 'blutopia' ) {
     // ----------------------------------- Blutopia -----------------------------------
@@ -4281,7 +4382,7 @@ function initializeGMConfig() {
                         }
 
                         // Hide client fields not applicable to the selected client
-                        for ( let clientFieldName of hideClientFields ) { 
+                        for ( let clientFieldName of hideClientFields ) {
 
                             for ( let clientDiv of gmcFrame.querySelectorAll(`div.config_var[id^="quiCKIE_config_${clientFieldName}"]`) ) {
                                 clientDiv.style.display = 'none'
@@ -4378,7 +4479,7 @@ function initializeGMConfig() {
 
                 div.section_header_holder {
                     margin: 12px auto;
-                    
+
                     div {
                         margin: auto 10px auto auto !important;
                     }
@@ -5660,6 +5761,7 @@ a.quickie_bunnyButton.barButton {
 
 `)
 
+// @createBunnyButton
 function createBunnyButton({
     // Create the bunnyButton that will be displayed on the site
     torrentURL,
